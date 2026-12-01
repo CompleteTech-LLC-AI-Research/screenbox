@@ -4,6 +4,7 @@ import json
 import os
 import socket
 import struct
+import subprocess
 import threading
 import time
 import pytest
@@ -415,13 +416,35 @@ class TestDesktop:
         cmd = mock_manager.exec.call_args[0][1]
         assert "super+d" in cmd
 
-    def test_navigate_extension_fallback(self, desktop, mock_manager):
-        """Test that navigate falls back to xdotool when extension fails."""
-        mock_manager.exec.return_value = MagicMock(returncode=0, stdout=b"", stderr=b"")
-        # Extension will fail (no real WS server)
-        result = desktop.navigate("https://test.com")
-        assert result["method"] == "xdotool"
-        assert result["url"] == "https://test.com"
+    @pytest.mark.parametrize("browser_running", [True, False], ids=["running", "absent"])
+    def test_navigate_extension_fallback_checks_the_browser(self, desktop, mock_manager, browser_running):
+        url = "https://example.invalid/help"
+
+        def run_command(_desktop_id, command, **_options):
+            if command[-1].startswith("pgrep "):
+                return subprocess.CompletedProcess(
+                    command, returncode=0 if browser_running else 1,
+                    stdout=b"1234\n" if browser_running else b"", stderr=b"",
+                )
+            return subprocess.CompletedProcess(command, returncode=0, stdout=b"", stderr=b"")
+
+        mock_manager.exec.side_effect = run_command
+        with patch.object(desktop, "_ext_cmd", side_effect=RuntimeError("Extension unavailable")):
+            result = desktop.navigate(url)
+
+        commands = [execution.args[1] for execution in mock_manager.exec.call_args_list]
+        keyboard = [command[3:] for command in commands if command[2:3] == ["xdotool"]]
+        assert result["success"] is browser_running
+        assert result["url"] == url
+        if browser_running:
+            assert result["method"] == "xdotool"
+            assert keyboard == [
+                ["key", "ctrl+l"], ["key", "ctrl+a"],
+                ["type", "--clearmodifiers", "--delay", "0", url], ["key", "Return"],
+            ]
+        else:
+            assert "Browser is not running" in result["error"]
+            assert keyboard == []
 
     def test_semantics_error(self, desktop):
         """Semantics returns error dict when extension not available."""
