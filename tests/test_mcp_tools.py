@@ -8,18 +8,19 @@ Tests the 15 tools registered via register_all():
 
 import asyncio
 import base64
+import io
 import json
+import sys
+from types import SimpleNamespace
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
-
 from mcp.server.fastmcp import FastMCP, Image
+from PIL import Image as PILImage
 
 
 def _make_jpeg(w=100, h=100):
     """Create a minimal valid JPEG for mocking screenshot()."""
-    from PIL import Image as PILImage
-    import io
     img = PILImage.new("RGB", (w, h), (128, 128, 128))
     buf = io.BytesIO()
     img.save(buf, format="JPEG")
@@ -285,35 +286,38 @@ class TestDesktopBatch:
 
 
 class TestDesktopScreenshot:
-    def test_basic_screenshot(self, mcp_env):
-        mcp_env["desktop"].screenshot.return_value = _make_jpeg()
-        mcp_env["desktop"]._xdotool.return_value = ""
-        mcp_env["desktop"].grid_on = MagicMock()
-        result = mcp_env["tools"]["desktop_screenshot"]("d1")
-        assert isinstance(result, (Image, list))
+    @pytest.fixture
+    def screenshot_tool(self, mcp_env, monkeypatch):
+        desktop = mcp_env["desktop"]
+        desktop.screenshot.return_value = _make_jpeg(160, 90)
+        desktop._xdotool.return_value = ""
+        # Supply recent actions without initializing the global Docker manager.
+        context = SimpleNamespace(format_recent_actions=lambda _desktop_id, limit: "")
+        monkeypatch.setitem(sys.modules, "screenbox.globals", context)
+        return mcp_env["tools"]["desktop_screenshot"]
 
-    def test_screenshot_with_knowledge(self, mcp_env):
-        with patch("screenbox.tools.screenshot.get_store") as mock_store_fn:
-            mcp_env["desktop"].screenshot.return_value = _make_jpeg()
-            mcp_env["desktop"]._xdotool.return_value = "Sheet - LibreOffice Calc"
-            mcp_env["desktop"].grid_on = MagicMock()
-            store = MagicMock()
-            store.get_hints_for_window.return_value = "[Knowledge: LibreOffice Calc]"
-            mock_store_fn.return_value = store
+    def test_default_screenshot_normalizes_image_and_sets_grid(self, mcp_env, screenshot_tool):
+        image, hints = screenshot_tool("d1")
 
-            result = mcp_env["tools"]["desktop_screenshot"]("d1")
-            assert isinstance(result, list)
-            assert len(result) == 2
-            assert isinstance(result[0], Image)
-            assert "LibreOffice Calc" in result[1]
+        assert isinstance(image, Image)
+        with PILImage.open(io.BytesIO(image.data)) as captured:
+            assert captured.format == "JPEG"
+            assert captured.size == (1000, 1000)
+        mcp_env["desktop"].set_grid.assert_called_once_with(10, 6)
+        assert "Cells are numbered on the image" in hints
 
-    def test_auto_grid(self, mcp_env):
-        mcp_env["desktop"].screenshot.return_value = _make_jpeg()
-        mcp_env["desktop"]._xdotool.return_value = ""
-        mcp_env["desktop"].grid_on = MagicMock()
-        result = mcp_env["tools"]["desktop_screenshot"]("d1")
-        # Grid auto is handled internally now
-        mcp_env["desktop"].screenshot.assert_called()
+    def test_screenshot_includes_knowledge_for_active_window(self, mcp_env, screenshot_tool):
+        desktop = mcp_env["desktop"]
+        title = "Sheet - LibreOffice Calc"
+        desktop._xdotool.return_value = title
+        hint = "[Knowledge: LibreOffice Calc]"
+        store = SimpleNamespace(get_hints_for_window=MagicMock(return_value=hint))
+
+        with patch("screenbox.knowledge.get_store", return_value=store):
+            _, hints = screenshot_tool("d1")
+
+        assert hint in hints
+        store.get_hints_for_window.assert_called_once_with("d1", title, desktop=desktop, context_words=None)
 
 
 class TestDesktopAddKnowledge:
