@@ -11,6 +11,7 @@ import base64
 import io
 import json
 import sys
+from contextvars import copy_context
 from types import SimpleNamespace
 from unittest.mock import MagicMock, PropertyMock, patch
 
@@ -19,6 +20,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from PIL import Image as PILImage
 
 from screenbox.knowledge import KnowledgeStore
+from screenbox.request_context import set_identity
 
 
 def _make_jpeg(w=100, h=100):
@@ -558,41 +560,63 @@ class TestDesktopDebug:
 
 
 class TestDesktopManage:
-    def test_destroy(self, mcp_env):
-        mcp_env["manager"].destroy.return_value = True
-        result = json.loads(mcp_env["tools"]["desktop_manage"](
-            "destroy", desktop_id="d1", confirm=True
-        ))
-        assert result["destroyed"] is True
+    @pytest.fixture
+    def manage_as_owner(self, mcp_env, monkeypatch):
+        guard = SimpleNamespace(check_desktop_access=MagicMock())
+        registry = SimpleNamespace(is_locked=lambda _desktop_id: False)
+        monkeypatch.setitem(sys.modules, "screenbox.globals", SimpleNamespace(guard=guard, registry=registry))
+        request = copy_context()
+        request.run(set_identity, "fixture-owner")
 
-    def test_pause(self, mcp_env):
-        mcp_env["manager"].pause.return_value = True
-        result = json.loads(mcp_env["tools"]["desktop_manage"](
-            "pause", desktop_id="d1"
-        ))
-        assert result["paused"] is True
+        def call(action, **options):
+            response = request.run(mcp_env["tools"]["desktop_manage"], action, desktop_id="d1", **options)
+            return json.loads(response)
 
-    def test_resume(self, mcp_env):
-        mcp_env["manager"].resume.return_value = True
-        result = json.loads(mcp_env["tools"]["desktop_manage"](
-            "resume", desktop_id="d1"
-        ))
-        assert result["resumed"] is True
+        return call, guard
 
-    def test_snapshot_save(self, mcp_env):
-        mcp_env["manager"].snapshot.return_value = "snap-001.tar.gz"
-        result = json.loads(mcp_env["tools"]["desktop_manage"](
-            "snapshot_save", desktop_id="d1", label="test"
-        ))
-        assert result["saved"] is True
-        assert "snap-001" in result["filename"]
+    def test_destroy_requires_confirmation_and_reports_snapshot_status(self, mcp_env, manage_as_owner, tmp_path):
+        manage, guard = manage_as_owner
+        manager = mcp_env["manager"]
+        manager.config.snapshot_dir.return_value = tmp_path
+        manager.destroy.return_value = True
 
-    def test_snapshot_restore(self, mcp_env):
-        mcp_env["manager"].restore.return_value = True
-        result = json.loads(mcp_env["tools"]["desktop_manage"](
-            "snapshot_restore", desktop_id="d1"
-        ))
-        assert result["restored"] is True
+        assert "confirm=true" in manage("destroy")["error"]
+        manager.destroy.assert_not_called()
+
+        assert manage("destroy", confirm=True) == {"destroyed": True, "desktop_id": "d1", "snapshot_saved": False}
+        manager.destroy.assert_called_once_with("d1", auto_snapshot=True)
+        guard.check_desktop_access.assert_called_with("fixture-owner", "d1")
+
+    def test_pause_and_resume_dispatch_to_the_manager(self, mcp_env, manage_as_owner):
+        manage, _ = manage_as_owner
+        for action, outcome in (("pause", "paused"), ("resume", "resumed")):
+            operation = getattr(mcp_env["manager"], action)
+            operation.return_value = True
+            assert manage(action) == {outcome: True, "desktop_id": "d1"}
+            operation.assert_called_once_with("d1")
+
+    def test_save_and_restore_snapshots_dispatch_to_the_manager(self, mcp_env, manage_as_owner):
+        manage, _ = manage_as_owner
+        manager = mcp_env["manager"]
+        filename = "snap-001.tar.gz"
+        manager.snapshot.return_value = filename
+        manager.restore.return_value = True
+
+        assert manage("snapshot_save", label="test") == {"saved": True, "filename": filename, "desktop_id": "d1"}
+        manager.snapshot.assert_called_once_with("d1", "test")
+        assert manage("snapshot_restore") == {"restored": True, "desktop_id": "d1"}
+        manager.restore.assert_called_once_with("d1", None)
+
+    def test_denied_desktop_access_stops_lifecycle_operations(self, mcp_env, manage_as_owner):
+        manage, guard = manage_as_owner
+        guard.check_desktop_access.side_effect = ValueError("Desktop access denied.")
+        manager = mcp_env["manager"]
+        for action, method in (
+            ("destroy", "destroy"), ("pause", "pause"), ("resume", "resume"),
+            ("snapshot_save", "snapshot"), ("snapshot_restore", "restore"),
+        ):
+            assert manage(action, confirm=True) == {"error": "Desktop access denied."}
+            getattr(manager, method).assert_not_called()
 
     def test_clipboard_get(self, mcp_env):
         mcp_env["desktop"].get_clipboard.return_value = "text"
