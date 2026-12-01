@@ -1,46 +1,39 @@
 """Unit tests for Config class."""
 
 import json
-import pytest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import mock_open, patch
 
-from screenbox.config import Config, DEFAULT_CONFIG, _detect_platform_defaults
+import pytest
+
+from screenbox.config import Config, _detect_platform_defaults
 
 
-class TestDetectPlatformDefaults:
-    def test_returns_dict(self):
-        result = _detect_platform_defaults()
-        assert isinstance(result, dict)
-        assert "max_desktops" in result
-        assert "memory_per_desktop" in result
-
-    @patch("platform.system", return_value="Darwin")
-    def test_macos_defaults(self, _):
-        result = _detect_platform_defaults()
-        assert result["max_desktops"] < DEFAULT_CONFIG["max_desktops"]  # macOS gets fewer
-        assert result["memory_per_desktop"] == DEFAULT_CONFIG["memory_per_desktop"]
-
-    @patch("platform.system", return_value="Linux")
-    @patch("os.path.exists", return_value=False)
-    def test_linux_defaults(self, *_):
-        result = _detect_platform_defaults()
-        assert result["max_desktops"] == DEFAULT_CONFIG["max_desktops"]
-        assert result["memory_per_desktop"] == DEFAULT_CONFIG["memory_per_desktop"]
+@pytest.mark.parametrize(
+    ("system", "kernel_version", "desktop_limit"),
+    [
+        pytest.param("Darwin", None, 3, id="macos"),
+        pytest.param("Linux", "Linux version 6.12", 5, id="linux"),
+        pytest.param("Linux", "Linux version 6.6-microsoft-standard-WSL2", 3, id="wsl"),
+        pytest.param("Linux", None, 5, id="no-proc-version"),
+    ],
+)
+def test_platform_default_limits(system, kernel_version, desktop_limit):
+    with (
+        patch("screenbox.config.platform.system", return_value=system),
+        patch("screenbox.config.os.path.exists", return_value=kernel_version is not None),
+        patch("screenbox.config.open", mock_open(read_data=kernel_version or ""), create=True),
+    ):
+        assert _detect_platform_defaults() == {"max_desktops": desktop_limit, "memory_per_desktop": "2048m"}
 
 
 class TestConfig:
-    def test_creates_dirs(self, tmp_config_dir):
+    def test_first_run_creates_config_and_log_directories(self, tmp_config_dir):
         config = Config(base_dir=tmp_config_dir)
-        assert (tmp_config_dir / "logs").is_dir()
-        assert (tmp_config_dir / "logs" / "screenshots").is_dir()
-
-    def test_creates_config_file(self, tmp_config_dir):
-        config = Config(base_dir=tmp_config_dir)
-        assert config.config_file.exists()
-        with open(config.config_file) as f:
-            data = json.load(f)
-        assert "max_desktops" in data
+        assert config.logs_dir == tmp_config_dir / "logs"
+        assert (config.logs_dir / "screenshots").is_dir()
+        assert config.config_file == tmp_config_dir / "config.json"
+        assert "max_desktops" in json.loads(config.config_file.read_text())
 
     def test_loads_existing_config(self, tmp_config_dir):
         # Write custom config
@@ -60,11 +53,11 @@ class TestConfig:
     def test_custom_viewport(self, tmp_config_dir):
         tmp_config_dir.mkdir(parents=True, exist_ok=True)
         (tmp_config_dir / "config.json").write_text(
-            json.dumps({"default_viewport": "1920x1080"})
+            json.dumps({"default_viewport": "1366x768"})
         )
         config = Config(base_dir=tmp_config_dir)
-        assert config.viewport_width == 1920
-        assert config.viewport_height == 1080
+        assert config.viewport_width == 1366
+        assert config.viewport_height == 768
 
     def test_properties(self, tmp_config_dir):
         config = Config(base_dir=tmp_config_dir)
