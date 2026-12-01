@@ -236,57 +236,40 @@ class TestDesktopLook:
 
 
 class TestDesktopBatch:
-    def test_simple_click_sequence(self, mcp_env):
-        mcp_env["desktop"]._exec.return_value = ""
-        actions = json.dumps([
+    def test_supported_actions_share_one_batch_and_keep_step_order(self, mcp_env):
+        desktop = mcp_env["desktop"]
+        desktop._exec.return_value = ""
+        steps = [
             {"action": "click", "x": 100, "y": 200},
+            {"action": "move", "x": 300, "y": 400},
             {"action": "key", "combo": "Return"},
-        ])
-        result = json.loads(mcp_env["tools"]["desktop_batch"]("d1", actions))
-        assert result["steps_total"] == 2
-        assert result["steps_done"] == 2
-        mcp_env["desktop"]._exec.assert_called_once()
+            {"action": "type", "text": "hello"},
+            {"action": "sleep", "ms": 100},
+            {"action": "scroll", "direction": "down", "amount": 3},
+            {"action": "drag", "x1": 10, "y1": 20, "x2": 110, "y2": 210},
+            {"action": "modifier_click", "x": 120, "y": 220, "modifiers": ["ctrl"]},
+        ]
+        result = json.loads(mcp_env["tools"]["desktop_batch"]("d1", json.dumps(steps)))
 
-    def test_unknown_action(self, mcp_env):
-        actions = json.dumps([{"action": "fly_to_moon"}])
-        result = json.loads(mcp_env["tools"]["desktop_batch"]("d1", actions))
-        assert "error" in result
+        assert result["steps_total"] == result["steps_done"] == len(steps)
+        assert result["results"] == [
+            {"step": index, "action": step["action"], "ok": True} for index, step in enumerate(steps)
+        ]
+        desktop._exec.assert_called_once()
+        script = desktop._exec.call_args.args[0][-1]
+        assert "xdotool mousemove 100 200" in script
+        assert "xdotool mousemove 300 400" in script
 
-    def test_type_action(self, mcp_env):
-        mcp_env["desktop"]._exec.return_value = ""
-        actions = json.dumps([{"action": "type", "text": "hello"}])
-        result = json.loads(mcp_env["tools"]["desktop_batch"]("d1", actions))
-        assert result["steps_done"] == 1
+    @pytest.mark.parametrize("invalid", [
+        pytest.param({"action": "fly_to_moon"}, id="unknown-action"),
+        pytest.param({"action": "key", "combo": "ctrl+c;"}, id="invalid-key"),
+    ])
+    def test_invalid_step_rejects_the_entire_batch(self, mcp_env, invalid):
+        steps = [{"action": "click", "x": 100, "y": 200}, invalid]
+        result = json.loads(mcp_env["tools"]["desktop_batch"]("d1", json.dumps(steps)))
 
-    def test_sleep_action(self, mcp_env):
-        mcp_env["desktop"]._exec.return_value = ""
-        actions = json.dumps([{"action": "sleep", "ms": 100}])
-        result = json.loads(mcp_env["tools"]["desktop_batch"]("d1", actions))
-        assert result["steps_done"] == 1
-
-    def test_scroll_action(self, mcp_env):
-        mcp_env["desktop"]._exec.return_value = ""
-        actions = json.dumps([
-            {"action": "scroll", "direction": "down", "amount": 3}
-        ])
-        result = json.loads(mcp_env["tools"]["desktop_batch"]("d1", actions))
-        assert result["steps_done"] == 1
-
-    def test_drag_action(self, mcp_env):
-        mcp_env["desktop"]._exec.return_value = ""
-        actions = json.dumps([
-            {"action": "drag", "x1": 10, "y1": 20, "x2": 100, "y2": 200}
-        ])
-        result = json.loads(mcp_env["tools"]["desktop_batch"]("d1", actions))
-        assert result["steps_done"] == 1
-
-    def test_modifier_click_action(self, mcp_env):
-        mcp_env["desktop"]._exec.return_value = ""
-        actions = json.dumps([
-            {"action": "modifier_click", "x": 100, "y": 200, "modifiers": ["ctrl"]}
-        ])
-        result = json.loads(mcp_env["tools"]["desktop_batch"]("d1", actions))
-        assert result["steps_done"] == 1
+        assert result == {"error": f"Unknown action at step 1: {invalid['action']}"}
+        mcp_env["desktop"]._exec.assert_not_called()
 
 
 class TestDesktopScreenshot:
@@ -643,34 +626,3 @@ class TestDesktopManage:
             "grid_off", desktop_id="d1"
         ))
         assert result["grid"] == "off"
-
-
-class TestBatchHelpers:
-    """Test _action_to_bash and _shquote helper functions."""
-
-    def test_action_to_bash_click(self, mcp_env):
-        # Helpers are closures inside register(), test indirectly through batch
-        # Test indirectly through batch
-        mcp_env["desktop"]._exec.return_value = ""
-        actions = json.dumps([{"action": "click", "x": 100, "y": 200, "button": 1}])
-        result = json.loads(mcp_env["tools"]["desktop_batch"]("d1", actions))
-        assert result["steps_done"] == 1
-        # Verify the bash script contains xdotool mousemove
-        call_args = mcp_env["desktop"]._exec.call_args[0][0]
-        script = call_args[-1]  # last arg is the bash script
-        assert "xdotool mousemove 100 200" in script
-
-    def test_action_to_bash_move(self, mcp_env):
-        mcp_env["desktop"]._exec.return_value = ""
-        actions = json.dumps([{"action": "move", "x": 300, "y": 400}])
-        result = json.loads(mcp_env["tools"]["desktop_batch"]("d1", actions))
-        assert result["steps_done"] == 1
-        script = mcp_env["desktop"]._exec.call_args[0][0][-1]
-        assert "xdotool mousemove 300 400" in script
-
-    def test_invalid_key_combo_rejected(self, mcp_env):
-        mcp_env["desktop"]._exec.return_value = ""
-        # Key combo with invalid chars should produce None from _action_to_bash
-        actions = json.dumps([{"action": "key", "combo": "ctrl+c; rm -rf /"}])
-        result = json.loads(mcp_env["tools"]["desktop_batch"]("d1", actions))
-        assert "error" in result
