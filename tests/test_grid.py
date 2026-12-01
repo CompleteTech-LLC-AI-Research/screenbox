@@ -1,16 +1,19 @@
 """Unit tests for grid overlay and cell calculations (desktop/grid.py)."""
 
-import pytest
-from unittest.mock import MagicMock, patch
+import io
+from types import SimpleNamespace
+
+from PIL import Image
+
+from screenbox.desktop.grid import GridMixin
 
 
-class MockGridDesktop:
-    """Minimal mock that satisfies GridMixin dependencies."""
+class GridDesktop(GridMixin):
+    """Supply local screen and input fixtures for the real grid methods."""
 
     def __init__(self):
         self.desktop_id = "test-1"
-        self.manager = MagicMock()
-        self.manager._grid_state = {}
+        self.manager = SimpleNamespace(_grid_state={})
         self._grid_cols = None
         self._grid_rows = None
 
@@ -22,9 +25,6 @@ class MockGridDesktop:
         return ""
 
     def screenshot(self, quality=80):
-        # Return minimal 10x10 JPEG
-        from PIL import Image
-        import io
         img = Image.new("RGB", (1920, 1080), (50, 50, 50))
         buf = io.BytesIO()
         img.save(buf, format="JPEG", quality=50)
@@ -44,14 +44,6 @@ class MockGridDesktop:
         coords["count"] = 0
         coords["radius"] = radius
         return coords
-
-
-# Dynamically create a class that uses GridMixin
-from screenbox.desktop.grid import GridMixin
-
-
-class GridDesktop(GridMixin, MockGridDesktop):
-    pass
 
 
 class TestGridLayout:
@@ -87,26 +79,17 @@ class TestGridLayout:
 
 
 class TestCellCoords:
-    def test_cell_1_center(self):
+    def test_first_and_last_cell_match_saved_grid_geometry(self):
         d = GridDesktop()
-        d._grid_cols = 10
-        d._grid_rows = 6
-        coords = d._cell_coords(1, "center", 200)
-        # Cell 1 is top-left, center should be at (96, 90)
-        assert coords["cell"] == 1
-        assert coords["position"] == "center"
-        assert 80 <= coords["x"] <= 110
-        assert 75 <= coords["y"] <= 100
+        d.set_grid(10, 6)
 
-    def test_cell_last(self):
-        d = GridDesktop()
-        d._grid_cols = 10
-        d._grid_rows = 6
-        coords = d._cell_coords(60, "center", 200)  # last cell (10*6)
-        assert coords["cell"] == 60
-        # Should be in bottom-right area
-        assert coords["x"] > 1700
-        assert coords["y"] > 900
+        for cell, x, y, bounds in (
+            (1, 96, 90, {"x1": 0, "y1": 0, "x2": 192, "y2": 180}),
+            (60, 1824, 990, {"x1": 1728, "y1": 900, "x2": 1920, "y2": 1080}),
+        ):
+            assert d._cell_coords(cell, "center", 200) == {
+                "cell": cell, "position": "center", "x": x, "y": y, "cell_bounds": bounds,
+            }, f"Incorrect coordinates for cell {cell}"
 
     def test_cell_positions(self):
         d = GridDesktop()
@@ -117,17 +100,6 @@ class TestCellCoords:
         br = d._cell_coords(1, "bottom-right", 200)
         assert tl["x"] < center["x"] < br["x"]
         assert tl["y"] < center["y"] < br["y"]
-
-    def test_cell_bounds(self):
-        d = GridDesktop()
-        d._grid_cols = 4
-        d._grid_rows = 4
-        coords = d._cell_coords(1, "center", 200)
-        bounds = coords["cell_bounds"]
-        assert bounds["x1"] == 0
-        assert bounds["y1"] == 0
-        assert bounds["x2"] == 480  # 1920/4
-        assert bounds["y2"] == 270  # 1080/4
 
     def test_cell_with_grid_override(self):
         d = GridDesktop()
