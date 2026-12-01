@@ -1,9 +1,6 @@
-> **About this fork.** This is a fork of [dklymentiev/screenbox](https://github.com/dklymentiev/screenbox); the text below is upstream's README, unchanged.
+> **About this fork.** CompleteTech-LLC-AI-Research/screenbox focuses on hardening shared, multi-agent deployments. It strengthens MCP and HTTP authentication and desktop ownership controls, uses an internal Docker socket proxy, and adds admin controls for human takeover. [Fork repository](https://github.com/CompleteTech-LLC-AI-Research/screenbox)
 >
-> This fork adds one commit, "harden multi-agent sandbox deployment": strict-mode authentication on the MCP and HTTP endpoints, per-request identity, desktop ownership checks with admin-only list and register, a Docker socket proxy on an internal control network, admin human-takeover endpoints (in-flight `desktop_shell` termination is opt-in via `kill_inflight`), and a `deploy-hardened.sh` script that generates tokens and runs `setup.sh`.
->
-> Upstream is the reference for features and support.
-
+> This README is adapted from dklymentiev/screenbox. [Upstream README at the fork point](https://github.com/dklymentiev/screenbox/blob/f9e6b1338eec558c5e333c5cd523fce4573145b6/README.md)
 
 # Screenbox
 
@@ -17,7 +14,11 @@ Each desktop is a fully isolated Docker container. No bind mounts -- files move 
 
 ![Screenbox Demo](https://github.com/user-attachments/assets/0af9f973-fd53-45b5-a951-e81f071a059a)
 
+Demo from the upstream Screenbox project.
+
 ## Quick Start
+
+For this fork, review the [security recommendations](SECURITY.md#recommendations) and use the [hardened setup script](deploy-hardened.sh). The examples below describe the upstream setup.
 
 ### Option A: Docker Compose (recommended)
 
@@ -466,7 +467,6 @@ git pull
 `setup.sh` detects update vs first install automatically. On update it rebuilds all images, restarts services, and tells you to recreate desktops.
 
 After update, recreate desktops (old containers use old image) via dashboard UI or API.
-```
 
 Old Docker images are preserved (untagged as `<none>`). Only `docker image prune` removes them.
 
