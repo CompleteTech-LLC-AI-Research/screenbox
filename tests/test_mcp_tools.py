@@ -6,10 +6,12 @@ Tests the 15 tools registered via register_all():
 - 5 dispatchers: chrome, window, find, file, manage
 """
 
-import json
+import asyncio
 import base64
+import json
+from unittest.mock import MagicMock, PropertyMock, patch
+
 import pytest
-from unittest.mock import MagicMock, patch, PropertyMock
 
 from mcp.server.fastmcp import FastMCP, Image
 
@@ -43,6 +45,7 @@ def mcp_env(tmp_path):
 
     def log_action(desktop_id, tool, params, result, t0, **kw):
         log_calls.append({"tool": tool, "params": params})
+        return ""
 
     from screenbox.tools import register_all
     register_all(mcp, get_desktop, get_manager, log_action)
@@ -113,18 +116,20 @@ class TestDesktopKey:
 
 
 class TestDesktopShell:
-    def test_basic_command(self, mcp_env):
-        mcp_env["desktop"].shell.return_value = {
-            "exit_code": 0, "stdout": "ok\n", "stderr": ""
-        }
-        result = json.loads(mcp_env["tools"]["desktop_shell"]("d1", "echo ok"))
-        assert result["exit_code"] == 0
-        mcp_env["desktop"].shell.assert_called_once_with("echo ok", 30)
+    @pytest.mark.parametrize(
+        ("options", "expected_timeout"),
+        [pytest.param({}, 30, id="default"), pytest.param({"timeout": 60}, 60, id="custom")],
+    )
+    def test_command_output_and_timeout(self, mcp_env, options, expected_timeout):
+        command = "echo ok"
+        output = {"exit_code": 0, "stdout": "ok\n", "stderr": ""}
+        desktop = mcp_env["desktop"]
+        desktop.shell.return_value = output.copy()
 
-    def test_custom_timeout(self, mcp_env):
-        mcp_env["desktop"].shell.return_value = {"exit_code": 0, "stdout": "", "stderr": ""}
-        mcp_env["tools"]["desktop_shell"]("d1", "sleep 10", timeout=60)
-        mcp_env["desktop"].shell.assert_called_once_with("sleep 10", 60)
+        result = asyncio.run(mcp_env["tools"]["desktop_shell"]("d1", command, **options))
+
+        assert json.loads(result) == output
+        desktop.shell.assert_called_once_with(command, expected_timeout)
 
 
 class TestDesktopClick:
