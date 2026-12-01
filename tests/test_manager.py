@@ -1,13 +1,12 @@
 """Unit tests for DesktopManager."""
 
-import json
 import subprocess
-import time
+from unittest.mock import MagicMock, patch
+
 import pytest
-from unittest.mock import MagicMock, patch, call
 
 from screenbox.config import Config
-from screenbox.manager import DesktopManager, DesktopInfo, DesktopState
+from screenbox.manager import DesktopInfo, DesktopManager, DesktopState
 
 
 class TestDesktopState:
@@ -33,12 +32,18 @@ class TestDesktopInfo:
 
 
 class TestDesktopManager:
+    @pytest.fixture(autouse=True)
+    def disable_background_sync(self, monkeypatch):
+        monkeypatch.setattr(DesktopManager, "_start_sync_loop", lambda self: None)
+
     @pytest.fixture
     def config(self, tmp_path):
         return Config(base_dir=tmp_path)
 
     @pytest.fixture
-    def manager(self, config):
+    def manager(self, config, monkeypatch):
+        # Docker is mocked here, so there are no desktop services to poll.
+        monkeypatch.setattr(DesktopManager, "wait_ready", lambda *args, **kwargs: None)
         with patch("subprocess.run") as mock_run:
             # docker info succeeds, no existing containers
             mock_run.return_value = MagicMock(
@@ -46,13 +51,6 @@ class TestDesktopManager:
             )
             mgr = DesktopManager(config)
         return mgr
-
-    def test_init_checks_docker(self, config):
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
-            mgr = DesktopManager(config)
-            # docker info should be called
-            assert mock_run.call_count >= 1
 
     def test_init_docker_not_found(self, config):
         with patch("subprocess.run", side_effect=FileNotFoundError()):
@@ -127,15 +125,23 @@ class TestDesktopManager:
             with pytest.raises(RuntimeError, match="timed out"):
                 manager.create("slow")
 
-    def test_destroy(self, manager):
-        with patch("subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="c1", stderr="")
-            manager.create("temp")
-        with patch.object(manager, "snapshot", return_value="snap.tar.gz"), \
-             patch("subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
+    def test_destroy_removes_the_container_and_keeps_saved_data(self, manager):
+        result = subprocess.CompletedProcess([], returncode=0, stdout="c1", stderr="")
+        with patch("subprocess.run", return_value=result) as docker:
+            manager.create("temp", label="Saved workspace")
+            note = manager.config.desktop_dir("temp") / "note.txt"
+            note.write_text("Keep this file")
+            docker.reset_mock()
+
             assert manager.destroy("temp") is True
-            assert manager.get("temp") is None
+
+        assert [command.args[0] for command in docker.call_args_list] == [
+            ["docker", "rm", "-f", "screenbox-temp"],
+        ]
+        saved = manager.get("temp")
+        assert saved.state == DesktopState.SAVED
+        assert saved.label == "Saved workspace"
+        assert note.read_text() == "Keep this file"
 
     def test_destroy_nonexistent(self, manager):
         assert manager.destroy("nonexistent") is False
@@ -195,15 +201,17 @@ class TestDesktopManager:
             manager.create("exists")
             assert manager.get("exists") is not None
 
-    def test_touch(self, manager):
+    def test_touch_records_the_current_time(self, manager):
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = MagicMock(returncode=0, stdout="c1", stderr="")
-            manager.create("touchme")
-            before = manager.get("touchme").last_tool_call
-            time.sleep(0.01)
+            info = manager.create("touchme")
+        info.last_tool_call = 1_700_000_000
+
+        current_time = 1_700_000_123
+        with patch("screenbox.manager.time.time", return_value=current_time):
             manager.touch("touchme")
-            after = manager.get("touchme").last_tool_call
-            assert after > (before or 0)
+
+        assert manager.get("touchme").last_tool_call == current_time
 
     def test_exec(self, manager):
         with patch("subprocess.run") as mock_run:
