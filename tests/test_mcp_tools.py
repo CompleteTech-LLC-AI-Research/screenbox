@@ -18,6 +18,8 @@ import pytest
 from mcp.server.fastmcp import FastMCP, Image
 from PIL import Image as PILImage
 
+from screenbox.knowledge import KnowledgeStore
+
 
 def _make_jpeg(w=100, h=100):
     """Create a minimal valid JPEG for mocking screenshot()."""
@@ -352,42 +354,39 @@ class TestDesktopAddKnowledge:
 
 
 class TestDesktopSearchKnowledge:
-    def test_search_with_results(self, mcp_env):
-        with patch("screenbox.tools.knowledge_tools.get_store") as mock_store_fn:
-            store = MagicMock()
-            store.search.return_value = [
-                {"text": "Tip 1", "triggers": ["a"]},
-                {"text": "Tip 2", "triggers": ["b"]},
-            ]
-            mock_store_fn.return_value = store
-            mcp_env["desktop"]._xdotool.return_value = "GIMP"
+    @pytest.fixture
+    def knowledge_search(self, mcp_env, tmp_path, monkeypatch):
+        store = KnowledgeStore(tmp_path)
+        monkeypatch.setattr("screenbox.tools.knowledge_tools.get_store", lambda: store)
+        return mcp_env["tools"]["desktop_knowledge_search"], store
 
-            result = json.loads(mcp_env["tools"]["desktop_search_knowledge"](
-                "d1", query="paths tool"
-            ))
-            assert len(result["results"]) == 2
+    def test_search_returns_matching_facts_for_the_current_desktop(self, mcp_env, knowledge_search):
+        search, store = knowledge_search
+        mcp_env["desktop"]._xdotool.return_value = "Sheet - LibreOffice Calc"
+        app = "libreoffice-calc"
+        store.add_fact(app, "Freeze the header row", ["header"], desktop_id="d1")
+        store.add_fact(app, "Format the top row", ["header"], desktop_id="d1")
+        store.add_fact(app, "Hide the header row", ["header"], desktop_id="d2")
 
-    def test_search_no_app_detected(self, mcp_env):
-        with patch("screenbox.tools.knowledge_tools.get_store") as mock_store_fn:
-            mock_store_fn.return_value = MagicMock()
-            mcp_env["desktop"]._xdotool.return_value = "desktop"
+        assert json.loads(search("d1", query="header")) == {
+            "app": app,
+            "kind": "app",
+            "results": [
+                {"text": "Freeze the header row", "triggers": ["header"]},
+                {"text": "Format the top row", "triggers": ["header"]},
+            ],
+        }
+        assert json.loads(search("d1", query="unmatched")) == {
+            "results": [], "message": "No knowledge found for libreoffice-calc",
+        }
 
-            result = json.loads(mcp_env["tools"]["desktop_search_knowledge"](
-                "d1", query="something"
-            ))
-            assert "error" in result
+    def test_search_requests_an_app_when_detection_fails(self, mcp_env, knowledge_search):
+        search, _ = knowledge_search
+        mcp_env["desktop"]._xdotool.return_value = "desktop"
 
-    def test_search_no_results(self, mcp_env):
-        with patch("screenbox.tools.knowledge_tools.get_store") as mock_store_fn:
-            store = MagicMock()
-            store.search.return_value = []
-            mock_store_fn.return_value = store
-            mcp_env["desktop"]._xdotool.return_value = "GIMP"
-
-            result = json.loads(mcp_env["tools"]["desktop_search_knowledge"](
-                "d1", query="nonexistent"
-            ))
-            assert result["results"] == []
+        assert json.loads(search("d1", query="header")) == {
+            "error": "Cannot detect app. Specify app parameter.",
+        }
 
 
 class TestDesktopWindow:
