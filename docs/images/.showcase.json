@@ -1,0 +1,120 @@
+{
+ "evidence": {
+  "config_sha256": "06c33ba1e49aafdf8cd56813a9b1ac3c193bba6dc7d026f9adc9e6a12b142214",
+  "inputs": {
+   "description": "Real virtual desktops for AI agents. MCP-native, self-hosted, fully isolated.",
+   "icon_sha256": "9737869d6dec7191ec635600c839d0bfa4a550c5f63d2e4c657b53829532c196",
+   "language": "Python",
+   "license": "NOASSERTION",
+   "override_sha256": null,
+   "owner": "CompleteTech-LLC-AI-Research",
+   "repo": "screenbox",
+   "topics": [
+    "ai-agents",
+    "automation",
+    "docker",
+    "mcp",
+    "python",
+    "sandbox",
+    "self-hosted",
+    "virtual-desktop"
+   ],
+   "type": "fork",
+   "visibility": "public"
+  },
+  "missing": [
+   "file:docs/images/card.svg",
+   "generation:docs/images/banner.png",
+   "record:docs/images/card.svg",
+   "staged:docs/images/banner.png"
+  ],
+  "outputs": {
+   "README.md": {
+    "sha256": "570d902623ae103f6ccacb148be8e311d50cffe045f3f94c2dd0f8e842dc573c"
+   },
+   "docs/images/banner.png": {
+    "sha256": "c6efe39567d58b4f10b022911d6bfda539579e11876626a0c2e587dab298d2ea"
+   }
+  },
+  "pending_jobs": false,
+  "scope": "recorded-outputs",
+  "version": 1
+ },
+ "outputs": {
+  "banner.png": {
+   "bytes": 60163,
+   "chips": [
+    {
+     "box": [
+      520,
+      243.0,
+      189.2,
+      38
+     ],
+     "kind": "key",
+     "source": "cli",
+     "text": "Docker Compose"
+    },
+    {
+     "box": [
+      721.2,
+      243.0,
+      162.2,
+      38
+     ],
+     "kind": "attr",
+     "source": "cli",
+     "text": "Compose files"
+    },
+    {
+     "box": [
+      895.4,
+      243.0,
+      80.1,
+      38
+     ],
+     "kind": "attr",
+     "source": "cli",
+     "text": "Tests"
+    }
+   ],
+   "fingerprint": "f81877258aafd03bcef254a6a3756d631d8bbfb9ea819239e3f3c85a28d7f07b",
+   "icon_source": "cli",
+   "px": [
+    1280,
+    360
+   ],
+   "repository_id": 1370044162,
+   "scale": 1,
+   "sha256": "c6efe39567d58b4f10b022911d6bfda539579e11876626a0c2e587dab298d2ea",
+   "staged_description": {
+    "live_description_sha256": "e335d58c388703218c5aff9130b3ea0a119654df43b8ef2bc199859c74c9b06b",
+    "sha256": "479c8cb2a4dbff58aa4a9075a44d481e778cfe410410c37bacfbf5c0649e0caf",
+    "text": "Fork of dklymentiev/screenbox with local changes."
+   }
+  }
+ },
+ "provenance": {
+  "fingerprint": "a071d47ba57dfc1947260da84aa7f1c67a4e77b064b97650c5a6b48847108c7e",
+  "first_run_at": "2026-12-02T08:39:26Z",
+  "last_changed_at": "2026-12-02T08:39:26Z",
+  "last_run_at": "2026-12-02T08:39:26Z",
+  "publisher": "CompleteTech LLC",
+  "run_count": 1,
+  "skill": "github-showcase-skill",
+  "skill_url": "https://github.com/CompleteTech-Skills/github-showcase-skill",
+  "skill_version": "1.0.0",
+  "standard": "ct-std-v1",
+  "surfaces": [
+   "README.md",
+   "docs/images/banner.png"
+  ],
+  "target": {
+   "id": "CompleteTech-LLC-AI-Research/screenbox",
+   "kind": "repo"
+  }
+ },
+ "schema": 1,
+ "skill_version": "1.0.0",
+ "standard": "ct-std-v1"
+}

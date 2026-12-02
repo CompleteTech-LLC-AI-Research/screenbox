@@ -1,3 +1,12 @@
+<!-- showcase:banner:start -->
+<p align="center">
+  <img src="docs/images/banner.png" alt="screenbox by CompleteTech LLC" width="100%">
+</p>
+<!-- showcase:banner:end -->
+
+> [!NOTE]
+> **Fork of [dklymentiev/screenbox](https://github.com/dklymentiev/screenbox)**, kept by CompleteTech LLC. The upstream README follows unchanged; the upstream license applies.
+
 # Screenbox
 
 Real desktops for AI agents.
@@ -459,7 +468,6 @@ git pull
 `setup.sh` detects update vs first install automatically. On update it rebuilds all images, restarts services, and tells you to recreate desktops.
 
 After update, recreate desktops (old containers use old image) via dashboard UI or API.
-```
 
 Old Docker images are preserved (untagged as `<none>`). Only `docker image prune` removes them.
 
@@ -490,3 +498,21 @@ AGPL-3.0 -- see [LICENSE](LICENSE)
 ## Links
 
 - Website: [screenbox.dev](https://screenbox.dev)
+
+<!-- showcase:credit:start -->
+<!-- generated-by: github-showcase-skill v=1.0.0 std=ct-std-v1 -->
+<p align="center"><sub>README styled with <a href="https://github.com/CompleteTech-Skills/github-showcase-skill">github-showcase-skill</a> by CompleteTech LLC · <a href="https://github.com/CompleteTech-Skills/github-showcase-skill#quick-start">Get the skill</a></sub></p>
+<!-- showcase:credit:end -->
+
+<!-- showcase:footer:start -->
+<p align="center">
+  <a href="https://www.complete.tech">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/CompleteTech-Skills/github-showcase-skill/main/assets/brand/logo-dark.png">
+      <img src="https://raw.githubusercontent.com/CompleteTech-Skills/github-showcase-skill/main/assets/brand/logo.png" alt="CompleteTech LLC" width="200">
+    </picture>
+  </a>
+  <br>
+  Built by <a href="https://www.complete.tech">CompleteTech LLC</a> · Innovation at Every Integration
+</p>
+<!-- showcase:footer:end -->
