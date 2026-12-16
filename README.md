@@ -18,18 +18,19 @@ Demo from the upstream Screenbox project.
 
 ## Quick Start
 
-For this fork, review the [security recommendations](SECURITY.md#recommendations) and use the [hardened setup script](deploy-hardened.sh). The examples below describe the upstream setup.
+Use this fork and its hardened deploy script. Upstream Screenbox does not include this fork's network split or Docker proxy restrictions, so do not deploy it for shared or multi-agent use. Review the [security recommendations](SECURITY.md#recommendations) before exposing any endpoint.
 
 ### Option A: Docker Compose (recommended)
 
 Full setup with dashboard, multi-desktop support, and web UI.
 
 ```bash
-git clone https://github.com/dklymentiev/screenbox.git
+git clone https://github.com/CompleteTech-LLC-AI-Research/screenbox.git
 cd screenbox
-./setup.sh          # generates .env, builds desktop image + services
-docker compose up -d
+./deploy-hardened.sh   # generates unique tokens, enforces auth, builds and starts services
 ```
+
+`deploy-hardened.sh` writes a `.env` with unique API and admin tokens and `SCREENBOX_REQUIRE_AUTH=true`, then runs `setup.sh`, which builds the images and starts the stack. Agent desktops join only the `screenbox` network; the Docker socket proxy sits on the internal `screenbox-control` network, which desktops cannot reach.
 
 Dashboard: http://localhost:16000
 MCP endpoint: http://localhost:8080/mcp
@@ -48,7 +49,7 @@ Add to your MCP client (Claude Desktop, Claude Code, Cursor):
 
 ### Option B: pip install (single agent, no dashboard)
 
-Lightweight setup -- MCP server runs locally via stdio.
+Lightweight setup -- MCP server runs locally via stdio. This installs the upstream `screenbox-mcp` package, which does not include this fork's hardening. Use it only for a single trusted user on one machine, never for shared or multi-agent deployments.
 
 ```bash
 pip install screenbox-mcp
@@ -331,7 +332,7 @@ MCP Client (Claude, Cursor, any agent)
     |
     | MCP protocol (stdio, streamable-http, or SSE)
     |
-Screenbox MCP Server (Python, docker.sock)
+Screenbox MCP Server (Python, Docker via internal socket proxy)
     |
     +-- HTTP API (:8080) -- REST + SSE events
     |       |
@@ -447,13 +448,13 @@ Streamable HTTP is stateless -- survives container restarts without breaking cli
 ### Docker Compose
 
 ```bash
-./setup.sh           # one-time: generates .env, builds all images
-docker compose up -d # start MCP server + dashboard
+./deploy-hardened.sh # one-time: unique tokens, auth on, builds and starts services
+docker compose up -d # later starts
 ```
 
-`setup.sh` generates an API token, creates data directories, and builds the desktop image. After setup, `docker compose up -d` is all you need.
+`deploy-hardened.sh` generates unique tokens, turns on strict auth, and runs `setup.sh` to create data directories, build the images and start the stack. After that, `docker compose up -d` is all you need.
 
-The MCP server has direct docker.sock access and acts as the single controller for all desktop operations. The dashboard is a pure UI that proxies everything through the MCP HTTP API.
+In this fork the MCP server reaches Docker only through the socket proxy on the internal `screenbox-control` network, and acts as the single controller for all desktop operations. The dashboard is a pure UI that proxies everything through the MCP HTTP API.
 
 For reverse proxy setups, see the [Docker Compose documentation](https://docs.docker.com/compose/networking/).
 
