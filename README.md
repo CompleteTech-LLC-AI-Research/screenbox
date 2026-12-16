@@ -18,7 +18,7 @@ Demo from the upstream Screenbox project.
 
 ## Quick Start
 
-Use this fork and its hardened deploy script. Upstream Screenbox does not include this fork's network split or Docker proxy restrictions, so do not deploy it for shared or multi-agent use. Review the [security recommendations](SECURITY.md#recommendations) before exposing any endpoint.
+Use this fork and its hardened deploy script. Upstream Screenbox does not include this fork's internal control network, strict authentication or desktop ownership controls, so do not deploy it for shared or multi-agent use. Review the [security recommendations](SECURITY.md#recommendations) before exposing any endpoint.
 
 ### Option A: Docker Compose (recommended)
 
